@@ -50,7 +50,10 @@ describe("agy usage runner", () => {
   });
 });
 
-test("quota dispatch probes an agy-acp adapter", async () => {
+// The fake CLI is an extensionless shebang script; Windows cannot spawn one without a shell,
+// so like the other real-process cases below this runs on POSIX. Windows child handling is
+// covered by the injected-platform runAgyChild cases.
+test.skipIf(process.platform === "win32")("quota dispatch probes an agy-acp adapter", async () => {
   const { mkdtempSync, writeFileSync, chmodSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -89,7 +92,13 @@ test("timeout reaps the CLI process and returns unavailable", async () => {
     const result = await mod.runAgyUsage({ binary: bin, version: async () => "1.5.20", budgetMs: 500 });
     expect(result.ok).toBe(false);
     const pid = Number(readFileSync(pidfile, "utf8"));
-    expect(() => process.kill(pid, 0)).toThrow();
+    // The tree reaper confirms the exit, but Bun can emit it a moment before its own waitpid
+    // collects the child, so the pid may briefly remain a zombie of this process (measured
+    // 12/12 on macOS, gone within 10 ms). Dead means gone soon; a live child stays and fails.
+    const deadline = Date.now() + 2_000;
+    const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    while (alive() && Date.now() < deadline) await Bun.sleep(10);
+    expect(alive()).toBe(false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
