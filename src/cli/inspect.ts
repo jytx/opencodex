@@ -28,6 +28,7 @@ const USAGE = `Usage:
   ocx inspect catalog [--json]
   ocx inspect routing-analytics [--json]
   ocx inspect pacing [--name <provider>] [--json]
+  ocx inspect accounts --provider <id> [--json]
   ocx inspect key-providers [--json]
   ocx inspect codex-prompt [--text] [--json]
   ocx inspect client-config --client <id> [--json]
@@ -52,6 +53,7 @@ const NATIVE_CLIENTS = ["claude", "claude-desktop", "codex", "grok"] as const;
 interface NativeClientRow {
   clientId?: string;
   state?: string;
+  unifiedState?: string;
   installed?: boolean;
   desiredEnabled?: boolean;
   configPath?: string;
@@ -71,7 +73,7 @@ function nativeLines(payload: unknown): string[] {
   for (const row of clients) {
     lines.push([
       (row.clientId ?? "?").padEnd(16),
-      (row.state ?? "?").padEnd(10),
+      (row.unifiedState ?? row.state ?? "?").padEnd(10),
       (row.installed === true ? "yes" : row.installed === false ? "no" : "?").padEnd(10),
       (row.desiredEnabled === true ? "on" : row.desiredEnabled === false ? "off" : "?").padEnd(8),
       row.configPath ?? "",
@@ -222,6 +224,7 @@ export async function handleInspectCommand(argv: string[], deps: RuntimeApiDeps 
     else if (sub === "key-providers") await read("/api/key-providers", rest, deps);
     else if (sub === "windows-tray") await read("/api/windows-tray", rest, deps);
     else if (sub === "pacing") await pacing(rest, deps);
+    else if (sub === "accounts") await (await import("./inspect-accounts")).inspectAccounts(rest, deps);
     else if (sub === "client-config") await clientConfig(rest, deps);
     else if (sub === "codex-prompt") await codexPrompt(rest, deps);
     else if (sub === "star") await star(rest, deps);
