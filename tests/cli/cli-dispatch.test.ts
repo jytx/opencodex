@@ -202,7 +202,7 @@ describe("dispatchCommand exit codes", () => {
       expect(code).toBe(0);
       expect(order).toEqual(["catalog", "refresh"]);
       expect(refresh).toHaveBeenCalledTimes(1);
-      expect(refresh.mock.calls[0]![1]).toEqual(["mcode", "raycast", "omo", "cline", "commandcode", "dsh", "droid", "opencode", "kilo", "qoder", "qoder-cn", "workbuddy", "workbuddy-ai", "hermes", "t3code", "github-copilot-app", "github-copilot"]);
+      expect(refresh.mock.calls[0]![1]).toEqual(["mcode", "raycast", "omo", "cline", "commandcode", "dsh", "droid", "opencode", "kilo", "qoder", "qoder-cn", "workbuddy", "workbuddy-ai", "hermes", "t3code", "github-copilot-app", "github-copilot", "gemini-cli"]);
       // #8287: Pi refreshes through the serving proxy instead of the local fan-out.
       expect(pi).toHaveBeenCalledTimes(1);
     } finally {
@@ -769,8 +769,8 @@ describe("a sibling start leaves shared client routing to the live owner", () =>
     expect(worker).toContain('import { spawnWorkerPinnedStart } from "./job-pinned-start"');
     expect(worker).toContain("return spawnWorkerPinnedStart(restartCommand(false, installer, launcher, port), authorizeMutation,");
     // The package launcher's own post-update restart cannot import the helper; it deletes inline.
-    expect(readFileSync(repoPath("bin/ocx.mjs"), "utf8")).toContain("delete env.OCX_SIBLING_OF_PORT;");
-    expect(readFileSync(repoPath("bin/ocx.mjs"), "utf8")).toContain("delete env.OCX_SIBLING_HANDOFF_NONCE;");
+    expect(readFileSync(repoPath("src/update/launcher-service-flow.mjs"), "utf8")).toContain("delete env.OCX_SIBLING_OF_PORT;");
+    expect(readFileSync(repoPath("src/update/launcher-service-flow.mjs"), "utf8")).toContain("delete env.OCX_SIBLING_HANDOFF_NONCE;");
     expect(readFileSync(repoPath("src/server/management/system-restart.ts"), "utf8"))
       .toContain("const sourceEnv: NodeJS.ProcessEnv = withSiblingMarker(process.env, issueSiblingHandoff);");
     const runtime = readFileSync(repoPath("src/client/runtime.ts"), "utf8");
@@ -1412,7 +1412,9 @@ describe("explicit sync restart after a committed configuration change", () => {
   for (const scenario of [
     { changed: true, ok: true, requested: true, expected: 1 },
     { changed: false, ok: true, requested: true, expected: 0 },
-    { changed: true, ok: false, requested: true, expected: 0 },
+    // It stopped, but had taken an interrupted connection out of config.toml already.
+    { changed: true, ok: false, requested: true, expected: 1 },
+    { changed: false, ok: false, requested: true, expected: 0 },
     { changed: true, ok: true, requested: false, expected: 0 },
   ]) test(JSON.stringify(scenario), async () => {
     const state = await import("../../src/client/state");

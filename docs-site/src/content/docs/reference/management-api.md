@@ -963,6 +963,7 @@ Earlier consumption may be missing from `used`.
 These routes manage the account pool of the `claude-cli` provider. See
 [Several Claude accounts](/guides/api-key-catalog/#several-claude-accounts) for how the pool behaves.
 They answer only requests made on the machine that runs OpenCodex. Others get 403 `local_only`.
+Email addresses in the answers are masked unless `privacy.maskEmails` is `false`.
 
 | Method and path | Purpose | Notable errors |
 | --- | --- | --- |
@@ -1015,6 +1016,13 @@ Use authenticated `GET /api/system/capabilities` for feature checks. Schema 1 in
 Ignore unfamiliar optional features. If a required feature is unknown, update the client
 before starting a turn. Older servers without this endpoint support only baseline behavior.
 Discard cached results whenever the process, boot ID or build changes.
+
+A management request can carry `X-OpenCodex-Expected-Build` with `<version>+<buildSha>` from that
+response, leaving the part after `+` empty when `buildSha` is null. If another build is running by
+the time the request arrives, it answers 412 with `code: "server_build_changed"` and changes nothing.
+One request ignores the header. `DELETE /api/hub-relay/credential`, with which a connected
+machine gives up its own relay credential, works on every build.
+The header is optional. A server that supports it lists `expected-build/1` in `optional`.
 
 ### Proxy engine selection
 

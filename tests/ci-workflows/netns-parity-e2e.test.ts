@@ -7,7 +7,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { checkReport, discoverSuites, REPORT_DIRECTORY, REQUIRED_SUITES, REQUIRE_NETNS } from "../../scripts/ci/netns-parity-e2e";
-import { selectsNetnsParity } from "../../scripts/ci/rust-crates";
+import { NETNS_CRATE, selectsNetnsParity } from "../../scripts/ci/rust-crates";
 import { removeTreeWithRetry } from "../helpers/remove-tree";
 import { repoPath } from "../helpers/repo-root";
 
@@ -84,7 +84,7 @@ describe("the script", () => {
   test.each([
     // In two parts, because the pull request hygiene check would take this fixture for a skipped test of this file.
     ["one skipped case beside a passing one", 'test("a", () => {}); test' + '.skip("b", () => {});', row(1, 1, "1 skipped")],
-    // As parity-pool-d12.test.ts of #10413 does it, without the shared gate.
+    // Even a suite without the shared gate must report an executed case.
     ["a suite that skips itself", 'describe.skipIf(true)("d", () => { test("a", () => {}); test("b", () => {}); });', row(0, 2, "no case ran, 2 skipped")],
     ["a case that is still to be written", 'test("a", () => {}); test.todo("b");', row(1, 1, "1 skipped")],
     // Bun leaves the other cases out of the report, so only its refusal shows that one is missing.
@@ -139,7 +139,8 @@ test("a report that contradicts itself or ends early is a problem", () => {
 
 test("the repository's suites are found, and a change of anything they import starts them", () => {
   const suites = discoverSuites(repoPath());
-  expect(suites).toEqual(expect.arrayContaining([...REQUIRED_SUITES]));
+  expect(suites).toEqual(expect.arrayContaining([...REQUIRED_SUITES, "tests/e2e-style/parity-pool-d12.test.ts"]));
+  for (const name of ["parity-acp-cli", "parity-link-child"]) expect(REQUIRED_SUITES).toContain("tests/e2e-style/" + name + ".test.ts");
   // A static import that leaves the repository's own files is a package, which the lockfile covers.
   const transpiler = new Bun.Transpiler({ loader: "tsx" });
   const seen = new Set<string>();
@@ -153,5 +154,6 @@ test("the repository's suites are found, and a change of anything they import st
     }
   }
   expect(seen).toContain("scripts/ci/native-parity.ts");
-  expect([...seen].filter(path => !selectsNetnsParity([path]))).toEqual([]);
+  const child = { dir: NETNS_CRATE, unit: NETNS_CRATE, dependencies: [] };
+  expect([...seen].filter(path => !selectsNetnsParity([child], [path]))).toEqual([]);
 });

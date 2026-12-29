@@ -227,7 +227,8 @@ its own machine first. It never passes `--allow-open-egress`, which is for devel
 **Network namespace suites.** The self-hosted pool refuses unprivileged user namespaces, and that isolation stays.
 The suites under `tests/e2e-style/` that need a namespace therefore skip those cases there, and so they do on a
 developer machine without namespaces. The `netns parity` job runs them where they cannot be skipped. It uses a hosted
-runner only, lifts Ubuntu's AppArmor restriction on that machine and runs `scripts/ci/netns-parity-e2e.ts`. The script
+runner only, installs Rust for the suite that builds `ocx-child`, requires `unshare`, `setpriv`, `ip` and `openssl`,
+lifts Ubuntu's AppArmor restriction on that machine and runs `scripts/ci/netns-parity-e2e.ts`. The script
 sets `OCX_REQUIRE_NETNS=1`, with which `tests/helpers/netns.ts` turns an unavailable namespace into a failure. It then reads the
 JUnit report of each suite and fails for a skipped or todo case, for no executed case, for a report that is missing
 or contradicts itself, and for a nonzero exit code. It sets `CI=true`, with which Bun refuses `test.only`. A suite that does not use the helper is held to the same report.
@@ -235,9 +236,12 @@ or contradicts itself, and for a nonzero exit code. It sets `CI=true`, with whic
 The script finds a suite in that folder by its source text. The file has to contain one of the words `unshare`,
 `namespaceGate`, `namespaceCommand`, `namespaceUnavailableReason`, `requireNamespace` or `isInNamespace` (`NAMESPACE_USE` in the
 script). Such a suite needs no edit there. One that reaches a namespace only through another module or program is not found, so
-check that a new suite appears in the job summary. The home swap, runner and simulator suites have to be found. A suite that starts a child `bun test` writes the child's report to `OCX_NETNS_REPORT_DIR`, where its cases are
+check that a new suite appears in the job summary. The script requires the home swap, runner, simulator, ACP and link suites.
+The discovery test also checks for `tests/e2e-style/parity-pool-d12.test.ts`, which runs nine real-process
+cases and five controls. The test simulating a denied namespace lives in `tests/ci-workflows/parity-pool-netns.test.ts`.
+A suite that starts a child `bun test` writes the child's report to `OCX_NETNS_REPORT_DIR`, where its cases are
 counted too, as `parity-harness-home-swap.test.ts` does. A case in such a suite may not be skipped on hosted Ubuntu for any reason.
-`rust-crates.yml` starts the job for a change of `src/`, the harness, the suites, their helpers and fixtures or `scripts/`
+`rust-crates.yml` starts the job for a change of `src/`, `ocx-child` or a crate it links, the harness, the suites, their helpers and fixtures or `scripts/`
 (`selectsNetnsParity`), and `rust crates` requires it. `ci.yml` has the same job for manual runs, where `ci` and the release evidence
 require it. The evidence policy pins the script and the helper. It does not pin the suites, because each change of one would then need a
 policy entry. Review and the test case roster cover those. `tests/ci-workflows/netns-parity-e2e.test.ts` covers the script, the failure and the clean skip.
@@ -274,6 +278,14 @@ oracle paths, so that a pull request which fixes the engine can remove its lines
 `check-oracle-protection.ts` compares the list at both commits and rejects an engine change that adds or changes a line
 or a group. The trusted PR gate sees only file names, so it rejects any edit of the list next to an engine change. Two TypeScript runs may not differ at all.
 A change under `src/` can make lines stale or add new ones, so start the workflow by hand from `dev` after a batch of such changes.
+
+Three more groups of cases start real child processes below one proxy and are run as Bun tests instead:
+`cases/pool/` (Antigravity account pool), `cases/acp/` (Grok, Vibe, Codex app-server, Claude Code and Muse) and `cases/link/`
+(a Home and the compiled `ocx-child`, against the rows of `tests/fixtures/link/ocx-child-conformance.json`). The last two
+skip where no network namespace is available, unless `OCX_REQUIRE_NETNS=1` is set. Then
+they fail. `tests/e2e-style/parity-link-child.test.ts` builds `ocx-child`
+with Cargo first and never uses an older binary. A missing Cargo counts like a missing namespace. The harness's supervisor collects ended orphans while the main process runs
+(`tests/e2e-style/parity-harness-orphans.test.ts`), so an engine that waits for a process group sees it end.
 
 The npm package contains the source of `ocx-child` and the remote-workspace helper. The `packaged rust
 sources` job of the same workflow runs `tests/ci-workflows/package-native-sources.test.ts` for any change under
