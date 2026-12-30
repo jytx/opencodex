@@ -114,7 +114,6 @@ const deferred = [
   },
 
 ];
-// Native streaming and guard are now covered by the 895a85989 SSE differential contract.
 for (const entry of deferred) test(`deferred baseline bytes: ${entry.path} ${entry.start}`, () => {
   const source = readFileSync(repoPath(entry.path), "utf8");
   const section = entry.start ? source.slice(source.indexOf(entry.start), source.indexOf(entry.end, source.indexOf(entry.start))) : source;
@@ -141,7 +140,6 @@ for (const [size, cap, type, code] of [[1000, 250, "request_too_large", "transla
 
 type SourceUses = { path: string; constructors: boolean[]; writers: number };
 let sourceUses: Promise<SourceUses[]> | undefined;
-/** Scan every source once with bounded reads; retain only oracle facts, not all source text. */
 function readSourceUses(): Promise<SourceUses[]> {
   return sourceUses ??= (async () => {
     const paths = [...new Bun.Glob("src/**/*.ts").scanSync(repoRoot())];
@@ -188,7 +186,8 @@ test("C1/C2 ingress constructors have explicit producer rows and local identity"
 const envelopeWriterRows = [
   ["src/claude/intercept/listener.ts", 1, "local refusal of a body with too many objects and arrays"],
   ["src/claude/outbound.ts", 6, "shared baseline helpers, original verdict and incomplete/unfinished presentation construction"],
-  ["src/protocols/encoders/messages.ts", 4, "original verdict construction and fixed local collection failures"],
+  ["src/protocols/encoders/messages-response.ts", 3, "collected Messages response status and failure projection"],
+  ["src/protocols/encoders/messages.ts", 1, "direct Messages stream failure projection"],
   ["src/server/messages-native.ts", 5, "local/evidence legacy formatters, original combo and fold envelopes, owned workflow refusal projection"],
   ["src/server/claude-messages.ts", 33, "route and search-sidecar provider capability refusals, mapped local ingress/bypass constructors (including the forced tool_choice refusal and the refusal of a body with too many objects and arrays), original combo and defensive JSON presentation envelopes"],
   ["src/server/claude-native-passthrough.ts", 1, "native passthrough thread-unsupported error_code annotation, moved out of claude-messages.ts (#9642)"],
