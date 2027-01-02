@@ -33,7 +33,7 @@ import { normalizeChatImageParts } from "../chat/image-parts";
 import { chatHasInstructionImage } from "../adapters/claude-cli/instruction-images";
 import { codexTurnRawRefusal } from "../adapters/codex-app-server/raw-media";
 import { chatUserAudioAdapter } from "../adapters/input-media-guard";
-import { isCodexAppServerRefusalCode } from "./responses/codex-app-server-refusal";
+import { isLocalAgentRefusalCode } from "./responses/local-agent-failure";
 import { AGY_ACP_INTERACTIVE_ONLY, AGY_ACP_LOCAL_ONLY, isUnattendedAgyAcpHttpTurn } from "../adapters/agy-acp/policy";
 import { CLAUDE_CLI_INTERACTIVE_ONLY, CLAUDE_CLI_LOCAL_ONLY } from "../adapters/claude-cli/delegation";
 import {
@@ -78,7 +78,10 @@ import {
   linkRequestSessionLane,
 } from "./request-log-conversation";
 import type { OcxConfig } from "../types";
-import { DecompressedBodyTooLargeError, UnsupportedContentEncodingError, markInternalRequestBody, readJsonRequestBody, resolveInboundBodyLimitBytes } from "./request-decompress";
+import { detachJson } from "../lib/detached-json";
+import { jsonUtf8Bytes } from "../lib/json-byte-size";
+import { createInternalJsonRequest, readIngressJsonBody } from "./internal-json-request";
+import { DecompressedBodyTooLargeError, UnsupportedContentEncodingError, resolveInboundBodyLimitBytes } from "./request-decompress";
 import {
   addFinalRequestLog,
   cacheDiagnosticsObserving,
@@ -178,7 +181,7 @@ function routingPolicyRefusalMessage(kind: "unknown" | "unavailable", model: Cli
 }
 async function readChatBody(req: Request, budget: TranslatorBudget, maxBytes: number): Promise<unknown> {
   try {
-    return await readJsonRequestBody(req, budget, maxBytes);
+    return await readIngressJsonBody(req, budget, maxBytes);
   } catch (err) {
     if (isTranslatorBudgetExceededError(err)) throw err;
     rethrowRequestContainerCapacity(err);
@@ -627,13 +630,10 @@ async function handleChatCompletionsWithBudget(
     }
   }
 
-  let internalBodyJson: string;
+  let internalReq: Request;
   try {
-    internalBodyJson = JSON.stringify(internalBody);
-    translatorBudget.chargeRetained(
-      Buffer.byteLength(internalBodyJson, "utf8"),
-      { kind: "request_copies" },
-    );
+    translatorBudget.chargeRetained(jsonUtf8Bytes(internalBody), { kind: "request_copies" });
+    internalReq = createInternalJsonRequest("http://localhost/v1/responses", { headers }, detachJson(internalBody));
   } catch (err) {
     const overflow = isTranslatorBudgetExceededError(err);
     const status = overflow ? 413 : 500;
@@ -645,12 +645,7 @@ async function handleChatCompletionsWithBudget(
       overflow ? "translation_buffer_limit" : undefined,
     );
   }
-  const internalReq = new Request("http://localhost/v1/responses", {
-    method: "POST",
-    headers,
-    body: internalBodyJson,
-  });
-  linkRequestSessionLane(req, markInternalRequestBody(internalReq));
+  linkRequestSessionLane(req, internalReq);
 
   const finalizeNativeLog = createFinalRequestLog(logIds, logCtx).finish;
   const upstream = await handleResponses(internalReq, config, logCtx, {
@@ -821,8 +816,8 @@ async function handleChatCompletionsWithBudget(
     ) {
       classified.code = upstreamCode;
       classified.type = "permission_error";
-    } else if (userAudioAdapter === "codex-app-server" && isProxyError(upstream) && isCodexAppServerRefusalCode(upstreamCode)) {
-      classified.code = upstreamCode;
+    } else if (isLocalAgentRefusalCode(upstream, upstreamCode, userAudioAdapter)) {
+      classified.code = upstreamCode ?? null;
     } else if (upstreamCode === UNDECLARED_TOOL_CALL_ERROR_CODE) {
       // The guard's deterministic refusal keeps its wire identity — same code the
       // streamed `response.failed` frame and the Anthropic surface carry.

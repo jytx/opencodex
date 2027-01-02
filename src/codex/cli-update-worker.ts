@@ -6,7 +6,7 @@ import {
 } from "./cli-update-inspection-context";
 import { codexCliUpdateIsCancelled, createWorkerCommitWindow } from "./cli-update-selection-gate";
 import { recoverWindowsCodexCliInstallations } from "./cli-update-windows-apply";
-import { WindowsCliToolchainCleanupError } from "./cli-update-job-store-windows";
+import { WindowsCliToolchainCleanupError } from "./cli-update-windows-toolchain";
 import { codexCliUpdateRecoveryBlocksAdmission, createCodexCliUpdateRecovery } from "./cli-update-recovery";
 
 export interface CodexCliUpdateWorkerRunMessage {
@@ -43,7 +43,7 @@ interface CodexCliUpdateWorkerCancelMessage {
 
 export type CodexCliUpdateWorkerReply =
   | { readonly type: "done"; readonly requestId: string; readonly jobId: string;
-      readonly operation: "plan"; readonly plan: CodexCliUpdatePlan }
+      readonly operation: "plan"; readonly plan: CodexCliUpdatePlan & { readonly terminalApply: boolean } }
   | { readonly type: "done"; readonly requestId: string; readonly jobId: string;
       readonly operation: "apply"; readonly result: CodexCliApplyResult }
   | { readonly type: "error"; readonly requestId: string; readonly jobId: string;
@@ -134,7 +134,8 @@ if (typeof Bun !== "undefined" && Bun.isMainThread === false
           }), codexCliUpdateRecoveryBlocksAdmission(undefined, true));
           return {
             type: "done", requestId: message.requestId, jobId: message.jobId,
-            operation: "plan", plan,
+            operation: "plan",
+            plan: { ...plan, terminalApply: plan.applicable && !plan.openUpdate && !!message.snapshot && !inspectionDeps.windowsDesktop },
           };
         }
         if (typeof message.planId !== "string") throw new Error("cli_update_worker_missing_plan_id");
